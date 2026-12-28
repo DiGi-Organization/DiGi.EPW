@@ -751,6 +751,50 @@ The measured global horizontal radiation, in Wh/m2, or null when the reading is 
 [System\.ArgumentNullException](https://learn.microsoft.com/en-us/dotnet/api/system.argumentnullexception 'System\.ArgumentNullException')  
 Thrown when the provided data record is null\.
 
+<a name='DiGi.EPW.Query.IsRedistributable(thisDiGi.EPW.Classes.EPWFile)'></a>
+
+## Query\.IsRedistributable\(this EPWFile\) Method
+
+Determines whether the licence of a weather file allows passing the file on to others\. An unknown source is refused\.
+
+IMGW files come from ministry data published under CC0 1.0. IWEC files of ASHRAE may be used for calculations but not redistributed. The record is `Licences - Data and Software.md` §2 of DiGi.Maintenance.
+
+```csharp
+public static bool IsRedistributable(this DiGi.EPW.Classes.EPWFile? ePWFile);
+```
+#### Parameters
+
+<a name='DiGi.EPW.Query.IsRedistributable(thisDiGi.EPW.Classes.EPWFile).ePWFile'></a>
+
+`ePWFile` [EPWFile](DiGi.EPW.Classes.md#DiGi.EPW.Classes.EPWFile 'DiGi\.EPW\.Classes\.EPWFile')
+
+The weather file\.
+
+#### Returns
+[System\.Boolean](https://learn.microsoft.com/en-us/dotnet/api/system.boolean 'System\.Boolean')  
+True when the header of the file names the source IMGW; otherwise, false\.
+
+<a name='DiGi.EPW.Query.IsRedistributable(thisDiGi.EPW.Classes.Location)'></a>
+
+## Query\.IsRedistributable\(this Location\) Method
+
+Determines from the location header of a weather file whether its licence allows passing the file on to others, so a caller can ask without reading the whole file\. An unknown source is refused\.
+
+```csharp
+public static bool IsRedistributable(this DiGi.EPW.Classes.Location? location);
+```
+#### Parameters
+
+<a name='DiGi.EPW.Query.IsRedistributable(thisDiGi.EPW.Classes.Location).location'></a>
+
+`location` [Location](DiGi.EPW.Classes.md#DiGi.EPW.Classes.Location 'DiGi\.EPW\.Classes\.Location')
+
+The location header of the weather file\.
+
+#### Returns
+[System\.Boolean](https://learn.microsoft.com/en-us/dotnet/api/system.boolean 'System\.Boolean')  
+True when the header names the source IMGW; otherwise, false\.
+
 <a name='DiGi.EPW.Query.Name(thisDiGi.EPW.Classes.EPWFile)'></a>
 
 ## Query\.Name\(this EPWFile\) Method

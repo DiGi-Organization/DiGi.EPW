@@ -48,314 +48,172 @@ ALL complex functionalities, including operations on classes, interfaces, and en
 
 ## 💻 Coding Guidelines for Developers & AI Agents
 
-To maintain codebase health, performance, and compatibility within Visual Studio 2026 / C# 10+ environments, all developers and AI agents must strictly comply with these guidelines.
+All developers and AI agents follow these always-applicable rules (Visual Studio 2026, C#). Task-specific detail lives in
+the guidelines listed in §9 — read the one matching the task.
 
-### 1. General Coding Standards
+### 1. General coding standards
 1. **English only** — identifiers and comments.
-2. **Explicit typing — no `var`** (unless the compiler forces it, e.g. anonymous types). Use target-typed `new(...)` when the type is declared (avoids IDE0090): `PointNode pointNode = new();`. Use collection expressions `[]` for collections (avoids IDE0028): `List<int> numbers = [];`, `int[] array = [1, 2, 3];`.
-3. **Variable naming:** start with the type name in camelCase, adding a `_`-suffixed qualifier when needed (`PointNode pointNode_Base`, `pointNode_Temp`).
-   - **Collections:** don't prefix with the collection type — use the element type pluralized (`FilterConditions`, not `Conditions`/`listConditions`; `FilterGroups`, not `Groups`/`listGroups`).
-   - **Property matching its value type:** if a value type is fully descriptive and unique in the class, name the property after the type (`public AggregateFunction AggregateFunction { get; set; }`).
-   - **Primitives** may use plain camelCase (`double tolerance`, `string name`, `int count`).
-4. **Zero warnings/analyzer messages** — nullability, parameter validation, clean code.
-5. **C# 10+** (`LangVersion` ≥ 10) — modern features (enhanced pattern matching, target-typed `new`, collection expressions, etc.) are fine within these architectural constraints. **Namespaces must be block-scoped** (as in every example below); file-scoped namespaces are disallowed and the `DiGi.Template` `.editorconfig` enforces this (`csharp_style_namespace_declarations = block_scoped`).
-6. **Line breaks in parameters:** If a method or constructor has fewer than 6 input parameters, do not break lines between parameters.
-   - **Correct:**
-     ```csharp
-     public void Calculate(double centerX, double centerY, double radius, double? storeyHeight = null)
-     {
-     }
-     ```
-   - **Incorrect:**
-     ```csharp
-     public void Calculate(
-         double centerX,
-         double centerY,
-         double radius,
-         double? storeyHeight = null)
-     {
-     }
-     ```
-7. **Async method naming:** All asynchronous method names must end with `Async`.
-   - **Example:**
-     ```csharp
-     public async Task<IActionResult> GetDetailsByReferenceAsync([FromQuery(Name = "reference")] string? reference)
-     ```
-8. **Project Structure:** Assume the C# codebase consists of multiple SEPARATE projects, not a single monolithic solution. Handle namespaces and references accordingly.
-9. **Output Optimization:** Prioritize highest code quality and output token minimization. Skip conversational filler, polite introductions, and conclusions. Output only the necessary code, logic, or requested explanations.
-
----
-
-### 2. Architecture & Project Structure (DiGi.Core Pattern)
-Data models are strictly separated from business logic (anemic models + static extension methods). Follow this structure for all new features.
-
-**Data models:**
-- **Classes** → `/Classes`, ns `[Project].Classes` — lightweight (properties + basic constructors only), **no** complex logic.
-- **Interfaces** → `/Interfaces`, ns `[Project].Interfaces`.
-- **Enums** → `/Enums`, ns `[Project].Enums`.
-
-**Business logic** — all complex behavior is an extension method in one of static partial classes; never create a manager/service class:
-- **`Query`** (`/Query`) — returns a result from a query; does NOT modify the source (e.g. translating dynamic filter groups into SQL/parameterized commands).
-- **`Modify`** (`/Modify`) — modifies the state/properties of the existing object.
-- **`Create`** (`/Create`) — creates and returns a completely new object from input data.
-- **`Convert`** (`/Convert`, subdirs `/Convert/To[TargetArea]` e.g. `/Convert/ToSystem`, `/Convert/ToEPW`, `/Convert/ToDiGi`) — converts/formats/transforms an object or raw components into another representation; method names follow `To[TargetArea]_[TargetType]` (`ToSystem_String`, `ToSystem_DateTime`, `ToEPW_DateTime`).
-
-### Method Encapsulation and Reusability in Utility Classes
-- **Strictly avoid creating private methods** within `Query`, `Convert`, `Modify`, and similar partial utility classes.
-- If a helper method has well-defined inputs, no side effects, and high reusability, implement it as a **public static method** within the appropriate partial class (e.g., `Query`, `Convert`, `Modify`).
-- If a helper method is strictly single-use or specific to a narrow scope, implement it as a **local function (inline method)** directly inside the method you are currently implementing.
-
-### Convert Class Pattern (conversion methods)
-`public static partial class Convert` is the **first choice** for any method that transforms an object into another representation — including performance-oriented variants that avoid defensive cloning. Never implement a conversion as an instance method on a `/Classes` model; model classes stay anemic.
-
-The pattern, as established across the `Convert` folders (reference: `DiGi.Geometry/Planar/Convert`):
-
-- **Folder/file layout:** `/Convert/To[TargetArea]/[TargetType].cs` — one file per TARGET type, named after the target type; all source-type overloads converting to that target live in that file (e.g. `ToNTS/LinearRing.cs`, `ToDiGi/Polygon2D.cs`, `ToNTS/Coordinates.cs`).
-- **Method shape:** `public static` **extension method on the SOURCE type**; reference-type parameters are nullable; return `null` for null/invalid input instead of throwing.
-- **Naming:** plain `To[TargetArea](...)` when the source type has a single natural target in that area — the target is then distinguished by the source overload (`ToNTS(this Point2D?)` → `Coordinate`, `ToNTS(this Segment2D?)` → `LineSegment`, `ToNTS(this IPolygonal2D?)` → `LinearRing`). Use the suffixed form `To[TargetArea]_[TargetType](...)` when the same source converts to several targets in one area (`ToNTS_LineString(this Segment2D?)` and `ToNTS_Polygon(this IPolygonal2D?)` beside the plain overloads above; `ToDiGi_Polygon2Ds(this Polygon?)` beside `ToDiGi(this Polygon?)` → `PolygonalFace2D`).
-
-### Naming Conventions for Query Partial Class
-- Enforce a property-like naming convention for methods inside the `Query` class.
-- **Do not use verbs as prefixes** (e.g., avoid `Get`, `Find`, `Calculate`).
-  - *Example:* `GetBoundingBox()` must be named `BoundingBox()`.
-- **Exceptions:** Verbs indicating boolean checks or safe-retrieval patterns are required. Allowed prefixes are `Is`, `Has`, and `Try`.
-  - *Examples:* `IsPlanar()`, `HasMaterial()`, `TryConvert()`.
-
-## Project assets — `files/` vs `user files/` (NEVER commit secrets)
-Runtime assets a project copies to its output belong in one of two solution-root folders, chosen by
-sensitivity. **Secrets, credentials and machine-specific configuration MUST go in `user files/`,
-never in `files/`.** Both are copied to the build output by a `.csproj` target; the difference is git.
-
-- **`files/`** — committed to source control. Non-sensitive, environment-agnostic deployment assets
-  shared by everyone (e.g. `web.config`, `app_offline.htm.bak`). Copied by a `CopyFiles` target:
-  ```xml
-  <Target Name="CopyFiles" AfterTargets="Build">
-    <ItemGroup>
-      <_Files Include="$(ProjectDir)..\files\**\*.*" />
-    </ItemGroup>
-    <Copy SourceFiles="@(_Files)" DestinationFiles="@(_Files->'$(OutputPath)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
-  </Target>
-  ```
-- **`user files/`** — git-**ignored**. Fragile / user-specific / secret data: database connection
-  configs (`*.conf` with host/user/password), API keys, local paths, per-machine settings. Copied by
-  a `CopyUserFiles` target with the identical shape but `..\user files\**\*.*`. The consuming code
-  reads these from next to the executing assembly at runtime, so the app works locally and on the
-  server without the secrets ever entering the repo.
-
-**Enforcement:** the solution-root `.gitignore` must contain the case-insensitive rule
-`[Uu]ser [Ff]iles/`. Verify with `git check-ignore -v "user files/<file>"` — git must report the rule
-as the reason the file is ignored. If a new solution needs runtime secrets and lacks this rule, add
-it before dropping any secret in. Reference implementations: `DiGi.GIS.PostgreSQL.UI`,
-`DiGi.GIS.PostgreSQL.WebAPI` (both hold `GIS_PostgreSQL_Main.conf` in an ignored `user files/`).
-
-**Decision rule when placing a runtime asset:** would committing it leak a secret, or break another
-developer's / the server's machine-specific setup? If yes → `user files/`; otherwise → `files/`.
-
-- **Script configurations (PowerShell)**: PowerShell scripts requiring machine-specific, secret, or environment-specific paths (e.g., local backup paths or cloud storage directories) must load these settings from a `.conf` file inside the `user files/` directory, rather than hardcoding them in the scripts or introducing custom `.gitignore` records.
-
----
-
-### 3. XML Documentation Standards
-All public constructors, properties, methods, and enum values must be fully documented using XML comments:
-* **Code preservation & sync:** Edit only `///` comments — never change C# logic. Add missing tags, and rewrite any existing comment that is outdated, inaccurate, or describes logic/parameters that no longer exist.
-* **Explicit typing:** No `var` in any code snippet you touch.
-* **Partial classes:** Don't document the class declaration itself when marked `partial`; document only its members.
-* **Exhaustive coverage:** Every public member must have an accurate, up-to-date description.
-* **Quality over speed** — prioritize accuracy and alignment with the code's actual behavior.
-* **Reference context:** For each referenced library, ingest its sibling XML doc file (`LibraryName.dll` → `LibraryName.xml`, same directory) for accurate cross-referencing, terminology, and external type/parameter descriptions.
-* **Signature matching:** Docs must match signatures exactly — remove `<param>` tags for parameters that no longer exist, add tags for new ones. Document all `<param>`, `<returns>`, and `<typeparam>` to avoid CS1591/CS1573.
-* **Single summary:** Exactly one `<summary>` per element. When updating, overwrite the old one — never append. Do a final pass to strip any redundant tags.
-* **No empty lines** inside doc blocks (no blank line or bare `///`) — they break Visual Studio IntelliSense tooltip rendering. Use `<para>` for paragraph breaks:
-
+2. **No `var`** unless the compiler forces it; target-typed `new()` (`PointNode pointNode = new();`, avoids IDE0090) and
+   collection expressions (`List<int> numbers = [];`, avoids IDE0028).
+3. **Naming:** camelCase starting with the type name, `_`-suffixed qualifier when needed (`PointNode pointNode_Base`); an
+   acronym type lowercases only its first letter (`gISPostgreSQLConverterManager`). Collections: pluralized element type
+   (`filterConditions`, `point3Ds` — not `listConditions`). A property named after its unique, descriptive type
+   (`public AggregateFunction AggregateFunction { get; set; }`). Primitives: plain camelCase.
+4. **Zero warnings/analyzer messages.**
+5. **Block-scoped namespaces** (`namespace DiGi.Domain { ... }`); file-scoped are prohibited (`.editorconfig`). Every
+   repository builds at `LangVersion latest` with `AnalysisLevel latest-recommended` (template props); core libraries
+   target `netstandard2.0` — use `System.Threading.Lock` only in net9+ projects.
+6. **Parameter line breaks (`<= 7` rule, `DIGI0001`):** ≤ 7 parameters on one line however long; ≥ 8 one per line. Line
+   length is never the trigger. Call sites prefer one line; multi-line for complex expressions, lambdas, initializers.
    ```csharp
-   // INCORRECT — a blank line splits the block
-   /// <summary>
-   /// Calculates the total volume of the selected Revit elements.
-
-   /// This operation might take a while on large BIM models.
-   /// </summary>
-
-   // CORRECT — use <para>
-   /// <summary>
-   /// Calculates the total volume of the selected Revit elements.
-   /// <para>This operation might take a while on large BIM models.</para>
-   /// </summary>
+   public void Calculate(double centerX, double centerY, double radius, double? storeyHeight = null)
    ```
-
----
-
-### 4. API Reference Documentation Locating
-To minimize token consumption and avoid parsing full implementation files, you MUST consult the generated Markdown documentation first when exploring type schemas, namespaces, and public API interfaces:
-To save tokens, consult the generated Markdown API docs before parsing `.cs` source when exploring type schemas, namespaces, or public API.
-
-- **Path:** `documentation/API/[AssemblyName]/` in each active workspace — one directory per assembly, split by **namespace** (e.g. `DiGi.Core.Classes.md`). These files hold exact signatures and `<summary>` descriptions for all public classes, constructors, methods, properties, and enums.
-- **Fallback:** if `documentation/API/` is absent, scan the C# source and `/bin/*.xml` files.
-
----
-
-### 5. Serialization Pattern (SerializableObject / ISerializableObject)
-Classes under `/Classes` needing JSON persistence, cloning, or polymorphic deserialization MUST inherit `DiGi.Core.Classes.SerializableObject` in this exact shape (reflection-driven — no manual JSON parsing).
-
-1. **Marker interfaces** per project under `/Interfaces` (mirroring `DiGi.GIS.Interfaces.IGISObject`/`IGISSerializableObject`):
+7. **Async method names end with `Async`.**
+8. **`CancellationToken` is always the LAST parameter (CA1068)** — every method and overload; add new optional parameters
+   before it and reorder the `<param>` tags. At call sites **name every argument after a skipped default**
+   (`commandTimeout: 30`, `cancellationToken: cancellationToken`) so an inserted parameter fails to compile instead of
+   rebinding. Detect: `grep -rnE "CancellationToken [a-zA-Z_]+( = default)?, " --include=*.cs .`
    ```csharp
-   // /Interfaces/I<Project>Object.cs
-   public interface I<Project>Object : DiGi.Core.Interfaces.IObject
-   {
-   }
-
-   // /Interfaces/I<Project>SerializableObject.cs
-   public interface I<Project>SerializableObject : I<Project>Object, DiGi.Core.Interfaces.ISerializableObject
-   {
-   }
+   public static async Task<bool> ClearAsync(NpgsqlConnection? npgsqlConnection, string tableName, int commandTimeout = 30, CancellationToken cancellationToken = default)
    ```
-   Every serializable class implements `I<Project>SerializableObject` (e.g. `public class Holiday : SerializableObject, IEPWSerializableObject`).
-2. **Fields:** `private readonly`, each `[JsonInclude, JsonPropertyName(nameof(PublicPropertyName))]` — always `nameof(...)`, never a hardcoded string literal.
-3. **Three constructors, always in this order:**
-   - **Primary** (plain params, assigns fields) — no `base(...)` call needed.
-   - **Copy** `ClassName(ClassName? classNameInstance) : base(classNameInstance)`, copying every field:
-     - Primitive/value-type fields and strings: copy by value.
-     - `List<T>`/`IList<T>` of **primitives**: `new List<T>(source)` (or `null` if source is `null`).
-     - `IList<T>` of **nested `SerializableObject`-derived items**: clone element-by-element filtering nulls (see the excerpt below). Do NOT pipe the `IEnumerable<T>.Clone<T>()` extension into an `IList<T>` field — it returns `List<T?>?`, a nullable-element mismatch against a non-nullable `IList<T>` field.
-     - A single nested `SerializableObject` reference: `field = Core.Query.Clone(source.field);`.
-   - **JSON** `ClassName(JsonObject? jsonObject) : base(jsonObject)` — pure delegation, empty body.
-4. **Properties:** `[JsonIgnore]` get-only, returning the backing field (the field attribute handles serialization — do not also serialize through the property).
-5. **Project file:** `.csproj` needs a `<Reference Include="DiGi.Core"><HintPath>..\..\DiGi.Core\bin\DiGi.Core.dll</HintPath></Reference>` and a `<PackageReference Include="System.Text.Json" .../>` matching the version used elsewhere (check `DiGi.Core.csproj`).
+9. **Simplify member access (IDE0002) — then rebuild.** C# binds the first segment innermost-outwards with no fallback:
+   from `DiGi.GIS.PostgreSQL.UI.Classes`, `WebAPI` is `DiGi.GIS.WebAPI`, so `DiGi.WebAPI.Query.GetAsync` keeps its prefix.
+   When same-named extension methods can both apply, call the intended one fully qualified — the `using` decides silently.
+10. **Separate projects**, not one monolithic solution.
+11. **Output optimization:** no filler; only the necessary code, logic or explanation.
+12. **Temporary code carries `TODO [MarkerName]:`** — a PascalCase name of the **migration**, reused at every site so one
+    `grep` is the deletion checklist, stating the observable **removal condition** and the tracking issue. A workaround
+    for another DiGi repository's defect is temporary too (removal condition = the upstream fix). Never tag permanent code.
+13. **`ToString()` is not a key** — identity strings render through `CultureInfo.InvariantCulture` (`"R"` with `-0.0`
+    folded, `G29` for `decimal`); `pl-PL` files `[0,5, 12,25]` and nothing throws. Reference: `DiGi.Typology.Visual.Query.Key`.
+14. **A member resolved by name through reflection is a contract on the whole hierarchy** — document it at both ends,
+    probe `GetMethod` rather than reason about it.
+15. **No caching in an optimization unless the request explicitly allows it** — remove allocations and repeated
+    enumeration first; propose a cache with its measurement and ask.
+16. **Log through `Serilog.Modify.Log`** with structured templates (`"{Type}: … {CountyId}"`, never interpolation);
+    `Log(exception, …)` always logs at Error.
+17. **Rethrow only a requested cancellation:**
+    `catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }` before any general catch.
 
-### Example — simple class with primitive fields (`/Classes/Holiday.cs`)
+### 2. Architecture (DiGi.Core pattern)
+Data models are anemic; behavior is static extension methods. Never a service/manager class for behavior (process-wide
+registries are `*Manager`s on `Settings` or DI singletons).
+- **`/Classes`** (`[Project].Classes`), **`/Interfaces`**, **`/Enums`**. Category folders (`Classes/Options`,
+  `/BackgroundTask`, `/Result`, `Convert/ToX`) add **no** namespace segment — it would change the `_type` discriminator.
+- **`Query`** (read-only, property-like names: `BoundingBox()`, only `Is`/`Has`/`Try` prefixes), **`Modify`** (mutates),
+  **`Create`** (builds), **`Convert`** (`/Convert/To[TargetArea]/[TargetType].cs`, `ToSystem_String`, `ToEPW_DateTime`) —
+  `Convert` is the first choice for any conversion, never an instance method on the model.
+- **Interface-contract members are instance methods on the class** — geometry primitives (`Polygon2D`, `Circle2D`, …
+  implementing `IBoundable2D`, `ITransformable2D`, `IClosedCurve2D`) are deliberately not anemic; never move them.
+- **Constructors stay cheap** (assign and clone only); validation and cleanup go in a `Create` factory named after the
+  type, returning `null` for invalid input — materialise → clean up → then validate.
+- **One public method per file** in `/Query`, `/Modify`, `/Create` (overloads together); nested types in
+  `[Outer].[Inner].cs`; **no private methods** in these classes (public helper or local function).
+- **`IResult` types end in `Result`** (`TerrainPointDensityResult`); the name is wire contract, so existing violations are
+  not renamed opportunistically.
+- Enums start with `Undefined` (`-1` only where `0` is real); tolerances come from `DiGi.Core.Constants.Tolerance`
+  (`Distance` 1e-6, `MicroDistance`, `MacroDistance`, `Angle`).
+
+### 3. Project assets — `files/` vs `user files/` (never commit secrets)
+Committed, non-sensitive deployment assets go in `files/`; **secrets, credentials, machine-specific settings and
+generated reports go in the git-ignored `user files/`** (`[Uu]ser [Ff]iles/` in `.gitignore`; verify with
+`git check-ignore -v "user files/x.conf"`). Both are copied flat into the output (`CopyUserFiles` runs after `CopyFiles`,
+so `user files/` wins) — and `user files/` **ships** with every deploy, so training data and model variants live outside
+the workspace. A file a build copies into a project (`gltf-viewer-core.js`, `gis-theme.css`) is edited only at its source.
+
+### 4. Host dependencies — `HintPath` drops a library's NuGet packages
+DiGi projects reference each other by `HintPath`, which NuGet and MSBuild cannot follow: a host must **re-declare every
+package its libraries need, at the same version** (unless its framework provides it), or it fails at run time with a
+`FileNotFoundException` per item — a **partial result reported as success**. `dotnet test` never rebuilds the library
+under test: build it first. Verify with `CheckHostDependencies.ps1`.
+
+### 5. References (`IReference` / `IUniqueReference`)
+**Never compare two interface-typed references with `==`** (a silent reference comparison; accessors clone per call).
+Use `Core.Query.Equals(reference_1, reference_2)`.
+
+### 6. Serialization (`SerializableObject`)
+A serializable class implements `I<Project>SerializableObject`, keeps `private readonly` fields tagged
+`[JsonInclude, JsonPropertyName(nameof(Prop))]`, exposes them as `[JsonIgnore]` get-only properties, uses
+`DateTimeOffset` for dates, and has exactly three constructors:
 ```csharp
-using DiGi.Core.Classes;
-using DiGi.EPW.Interfaces;
-using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
-
-namespace DiGi.EPW.Classes
+public Holiday(string? name, string? date)
 {
-    public class Holiday : SerializableObject, IEPWSerializableObject
+    this.name = name;
+    this.date = date;
+}
+
+public Holiday(Holiday? holiday) : base(holiday)
+{
+    if (holiday != null)
     {
-        [JsonInclude, JsonPropertyName(nameof(Name))]
-        private readonly string? name;
-
-        [JsonInclude, JsonPropertyName(nameof(Date))]
-        private readonly string? date;
-
-        public Holiday(string? name, string? date)
-        {
-            this.name = name;
-            this.date = date;
-        }
-
-        public Holiday(Holiday? holiday)
-            : base(holiday)
-        {
-            if (holiday != null)
-            {
-                name = holiday.name;
-                date = holiday.date;
-            }
-        }
-
-        public Holiday(JsonObject? jsonObject)
-            : base(jsonObject)
-        {
-        }
-
-        [JsonIgnore]
-        public string? Name
-        {
-            get
-            {
-                return name;
-            }
-        }
-
-        [JsonIgnore]
-        public string? Date
-        {
-            get
-            {
-                return date;
-            }
-        }
+        name = holiday.name;
+        date = holiday.date;
     }
 }
+
+public Holiday(JsonObject? jsonObject) : base(jsonObject) { }
 ```
+Copy constructor: primitive lists `new List<T>(source)`, nested objects `Core.Query.Clone(item)` element by element.
 
-### Example — nested list of `SerializableObject` items (copy-constructor excerpt)
-```csharp
-public HolidaysDaylightSaving(HolidaysDaylightSaving? holidaysDaylightSaving)
-    : base(holidaysDaylightSaving)
-{
-    if (holidaysDaylightSaving != null)
-    {
-        leapYearObserved = holidaysDaylightSaving.leapYearObserved;
+### 7. Documentation and tests
+- **XML docs:** every public member, params in signature order, one `<summary>`, no blank lines (`<para>`), no docs on
+  `partial` declarations. Read `documentation/API/<Assembly>/` before opening `.cs` source.
+- **xUnit:** `[ProjectName].xUnit`, `public partial class Facts` in `/Facts`, a `<summary>` on every fact, shared fixtures
+  in `DiGi.Test/files/`, written reports in `DiGi.Test/user files/reports/`. Every serializable class gets a fact ending in
+  `Core.xUnit.Query.SerializationCheck(instance)` **plus** a direct copy-constructor assertion. Tolerance facts test just
+  inside and just outside; benchmarks are measured in isolation with a warm-up. Slow facts are `[MediumFact]`/`[LongFact]`.
+- **Interactive front ends** are verified in a real browser (Playwright), asserting rendered output, not state flags.
 
-        if (holidaysDaylightSaving.holidays != null)
-        {
-            holidays = [];
-            foreach (Holiday holiday in holidaysDaylightSaving.holidays)
-            {
-                if (Core.Query.Clone(holiday) is Holiday holiday_Temp)
-                {
-                    holidays.Add(holiday_Temp);
-                }
-            }
-        }
-    }
-}
-```
+### 8. Branches and releases
+Work is committed on the active version branch (the highest bare SemVer branch, e.g. `0.8.5`) — no feature branch,
+worktree or pull request unless asked; push only when asked. **A version bump / release runs only on an explicit request:**
+merge the version branch into `main`, bump the patch (`0.8.2` → `0.8.3`), branch it off `main`, update
+`Directory.Build.props` `<Major>`/`<Minor>`/`<Build>`, push both (`git push -u origin <version_branch>`).
 
-### Example — `List<double>` of primitives (copy-constructor excerpt)
-```csharp
-public GroundTemperature(GroundTemperature? groundTemperature)
-    : base(groundTemperature)
-{
-    if (groundTemperature != null)
-    {
-        depth = groundTemperature.depth;
-        monthlyValues = groundTemperature.monthlyValues == null ? null : new List<double>(groundTemperature.monthlyValues);
-    }
-}
-```
+### 9. Full guideline set
+Canonical, task-specific guidelines live in `DiGi.Maintenance/documentation/AI Guidelines/` (relative to the workspace
+root) and are mirrored per repository as skills under `.agents/skills/<skill-name>/SKILL.md`.
+A repository may have guidelines of its own in `<Repository>/documentation/AI Guidelines/README.md`; read that index too for
+every repository in scope, when it exists. Its own scripts are indexed in `<Repository>/Scripts/README.md`.
 
----
+| Guideline | Read it when |
+|---|---|
+| `Coding - General.md` | Writing or editing any C# code. |
+| `Coding - Serialization.md` | Creating or changing a serializable type or options class; debugging a JSON round trip. |
+| `Coding - Host Dependencies.md` | Adding a NuGet package; a host failing with `FileNotFoundException` or a partial result; `CS0012`/`CS0246` build walls. |
+| `Coding - Project Setup.md` | New project or repository, `.editorconfig`, `Directory.Build.props`, analyzers. |
+| `Coding - Automatic Tests.md` | Writing xUnit facts. |
+| `Coding - Performance.md` | Optimizing, benchmarks, parity tests, the wiki `Benchmark.md` page. |
+| `Coding - References.md` | Comparing or keying an `IReference` / `IUniqueReference`. |
+| `Coding - Geometry.md` | Orienting, closing, triangulating, hashing or sweeping geometry. |
+| `Coding - Grasshopper.md` | Grasshopper/Rhino plug-in components. |
+| `Coding - Background Tasks.md` | Tray-application background tasks and their dialogs. |
+| `Coding - WPF Deferred Loading.md` | A WPF window needing slow data; WPF layout checks. |
+| `Coding - YOLO.md` | The YOLO Year Built detector. |
+| `Coding - Laya.md` | The Laya decision model. |
+| `Coding - WebAPI GLTF.md` | Web APIs on the `DiGi.GLTF` 3D framework; shared front-end assets of the web hosts. |
+| `Coding - WebAPI Contracts.md` | Changing a WebAPI route/parameter/controller or writing an HTTP client. |
+| `Coding - WebAPI Simple Authorization.md` | API-key tiered authorization. |
+| `Coding - WebAPI Access Tokens.md` | Personal access tokens: accepting one on a route, a new scope, the Settings page, calling an API with one. |
+| `Coding - AI Assistant.md` | Building or extending the AI Assistant: harness tools, browser client tools, generated code, users' own models. |
+| `Coding - Deployed WebAPI.md` | Testing against `api.digiproject.uk`; which server runs what. |
+| `Coding - Browser Testing.md` | Verifying interactive front-end behaviour in a real browser. |
+| `Coding - GIS Administrative Data.md` | Anything keyed by a county code or id; the Subdivision layer. |
+| `Coding - PostgreSQL.md` | PostgreSQL/Npgsql code, production vs development databases. |
+| `Coding - PostgreSQL Distributed Queue Processing.md` | Distributed claim/acknowledge update queues. |
+| `Coding - XML Documentation.md` | Reading generated API docs; adding or auditing XML docs. |
+| `GitHub - Branches and Commits.md` | Where to commit, the pre-commit sweep, plan files, pulling all repos, releases. |
+| `GitHub - Issues.md` | Creating, editing, verifying and closing issues; dependencies. |
+| `GitHub - Labels.md` | Labels and the mandatory `ai: *` tier. |
+| `GitHub - Sub-Issues.md` | Sub-issues for a multi-repository feature. |
+| `GitHub - Workspace Setup.md` | Folder layout and new-machine setup. |
+| `GitHub - Wiki.md` | Editing wiki pages. |
+| `Maintenance - Scripts.md` | `DiGi.Maintenance/Scripts` or `<Repository>/Scripts`; scripted edits and line endings. |
+| `Maintenance - Local Model Server.md` | Delegating to the local LM Studio model; drafting one file behind a build gate (`draft`, `ledger`); sizing a sub-agent task. |
+| `Maintenance - AI Guidelines Propagation.md` | Adding, splitting or removing a guideline. |
 
-### 6. Automatic Tests (xUnit)
-1. **One test project per project:** `[ProjectName].xUnit` (e.g. `DiGi.Core.xUnit`, `DiGi.Geometry.xUnit`).
-2. **`public partial class Facts`** holds all test methods (one shared class per namespace).
-3. **Files under `/Facts`.**
-4. **Namespace matches the test project** (e.g. `namespace DiGi.Core.xUnit`).
-5. **`Xunit` is global-usinged** by project config — do NOT add `using Xunit;`.
-6. **`[Fact]`** marks test methods.
-7. **Name the method** after the class/property/method under test (`Color()`, `PlanarIntersectionResult_Performance()`).
-8. **XML `<summary>` on every test** describing what is tested — no empty lines inside the block (they break VS tooltips); use `<para>` for paragraph breaks.
-
-#### 📂 Shared Test Data Files (Fixtures)
-When a test needs an on-disk input file (`.gmf`, `.json`, `.epw`, …), use the **one shared `files` directory** — do NOT add a per-project data folder.
-
-1. **Location:** `DiGi.Test/files/` (the `DiGi.Test` repo sits beside the other `DiGi.*` repos under the `DigiProject` workspace root; from a `DiGi.Test/<ProjectName>.xUnit/` dir it is `../files/`). The path is given relative to the workspace root because this guideline lives in the separate `DiGi.Maintenance` repo.
-2. **Add a fixture:** drop the file into `DiGi.Test/files/` and reference it by file name only. Files are read **in place** (not copied to build output) — no `<None CopyToOutputDirectory>` entry needed.
-3. **Resolve the path:** `Core.xUnit.Query.FilePath(System.Reflection.Assembly.GetExecutingAssembly(), "<fileName>")` returns the absolute path to `DiGi.Test/files/<fileName>`; for the directory itself use `assembly.FilesDirectory()`. Both live in `DiGi.Core.xUnit/Query/` (`FilePath.cs`, `FilesDirectory.cs`) and resolve by walking up from the test assembly's `bin/<ProjectName>.xUnit/` output. `FilePath` `Assert`s the directory resolves, so a `null`/missing result fails the test cleanly.
-4. **No `using` needed** — call it fully qualified as `Core.xUnit.Query.FilePath(...)`; it resolves via the same innermost-enclosing-namespace lookup as `Core.xUnit.Query.SerializationCheck(...)`, as long as the test namespace nests under `DiGi`. Add `using System.Reflection;` (or fully qualify `Assembly`).
-5. **Example:**
-   ```csharp
-   using System.Reflection;
-   // ...
-   string? path = Core.xUnit.Query.FilePath(Assembly.GetExecutingAssembly(), "0207_GML.gmf");
-   Assert.False(string.IsNullOrWhiteSpace(path));
-   Assert.True(System.IO.File.Exists(path));
-   ```
-   References: `DiGi.GIS.xUnit/Facts/OrtoDatas.cs`, `DiGi.EPW.xUnit/Facts/EPWFile.cs`, `DiGi.Geometry.xUnit/Facts/InRange.cs`.
-6. **Large binaries** (multi-MB `.gmf`, etc.) are git-tracked (not ignored) — prefer a representative-but-minimal sample, and consider Git LFS if size becomes a concern.
-
----
-
-### 7. Branch Synchronization & Versioning Protocol
-1. **Version branch only:** run only when the active branch is a bare SemVer `*.*.*` (e.g. `0.8.2`, `1.12.0`). Skip anything with text, prefix, or suffix (`feature/login`, `v0.8.2`, `0.8.2-beta`, `main`).
-2. **Differs from main:** run only for repos where the active branch differs from `main`; skip repos where they are identical.
-
-#### 🔄 Synchronization Workflow (Execution Steps)
-1. **Sync with main:** merge the version branch into `main` so both hold the exact same codebase, with no pending diffs.
-2. **Bump patch:** increment the third version digit by 1 (`0.8.2` → `0.8.3`).
-3. **Branch off main** using that new version name.
-4. **Update `Directory.Build.props`** (if present): set `<Major>`/`<Minor>`/`<Build>` to the new version's components and commit on the new branch before pushing.
-5. **Push & track:** push both `main` and the new version branch to `origin`, using `-u` on the new branch so it tracks properly (`git push -u origin <version_branch>`).
+> **One data rule worth knowing before it bites you:** a GIS county `code` does **not** identify one row — 406 county
+> rows (one per polygon part) cover 380 codes. Key every write and lookup by county **`id`**, give every
+> `LIMIT`/`FirstOrDefault` an `ORDER BY`, never deduplicate those rows, resolve every item's part against `building_2d`
+> whatever number of ids arrived, and read building-keyed tables with `fallbackByReference: true`
+> (`Coding - GIS Administrative Data.md`).

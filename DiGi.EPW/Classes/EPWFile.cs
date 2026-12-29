@@ -1,5 +1,5 @@
-using DiGi.Weather.Classes;
 using DiGi.EPW.Interfaces;
+using DiGi.Weather.Classes;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
@@ -10,7 +10,7 @@ namespace DiGi.EPW.Classes
     /// <summary>
     /// Represents an EnergyPlus Weather (EPW) file and its associated data.
     /// </summary>
-    public class EPWFile : DiGi.Weather.Classes.Weather, IEPWSerializableObject
+    public class EPWFile : Weather.Classes.Weather, IEPWSerializableObject
     {
         [JsonInclude, JsonPropertyName(nameof(Location))]
         private readonly Location? location = null;
